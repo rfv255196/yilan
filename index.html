@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>宜蘭グルメ地図</title>
-<meta name="robots" content="noindex">
+<meta name="claude:search" content="宜蘭の食べ歩きリスト。Threadsで話題になった宜蘭一日旅の投稿と、そのコメント欄のおすすめ店を、エリア・ジャンル・価格帯で絞り込める地図と一覧にまとめたページ。蘭陽平野の略地図に店の位置を色分けで表示し、各店のカードには定番料理の写真かイラストと営業時間が付いていて、Googleマップを開ける。全店をまとめたGoogleマイマップへのボタンもある。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -96,7 +96,7 @@ button{font:inherit;color:inherit}
 <section class="band">
   <div class="listhead"><h2 id="count">お店一覧</h2><input class="search" id="q" type="search" placeholder="店名・料理で探す(例：ネギ餅)" aria-label="店名・料理で探す"></div>
   <div class="grid" id="grid"></div>
-  <p class="foot">料理の絵は定番メニューをイメージしたイラストで、実際の盛り付けとは違います。実物の写真は各店の「Googleマップで開く」から見られます。<br>価格は投稿の写真やGoogleマップの口コミに出ていた目安で、1元≒約4.8円です。「$」は1人200元くらいまで、「$$」は200〜600元くらいの店です。<br>「店名要確認」の印は、コメントの店名とGoogleマップで見つかった店名が完全には一致しないものです。行く前にGoogleマップで確かめてください。<br>出典：Threads @nnnipapa「神聖大噶瑪蘭帝國ㄧ日遊」の投稿とコメント(allenlu0325、erric1228、rainfox2k3ほか)。</p>
+  <p class="foot">投稿者が訪問した店の写真は、Threadsの元投稿(@nnnipapa)の写真です。それ以外の店の写真は、店名で画像検索して見つけた食べ歩きブログなどの写真で、著作権はそれぞれの撮影者にあります(個人で見るためのページです)。今の盛り付けや値段とは違うことがあります。<br>価格は投稿の写真やGoogleマップの口コミに出ていた目安で、1元≒約4.8円です。「$」は1人200元くらいまで、「$$」は200〜600元くらいの店です。<br>「店名要確認」の印は、コメントの店名とGoogleマップで見つかった店名が完全には一致しないものです。行く前にGoogleマップで確かめてください。<br>出典：Threads @nnnipapa「神聖大噶瑪蘭帝國ㄧ日遊」の投稿とコメント(allenlu0325、erric1228、rainfox2k3ほか)。</p>
 </section>
 
 <script>
@@ -215,7 +215,7 @@ const IC={
  coffee:()=>`${sh}<path d="M56 18h48l-6 70h-36z" fill="#fff" stroke="${RIM}" stroke-width="2"/><path d="M57.5 36h45l-2.5 30h-40z" fill="#8a5a3a"/><path d="M60 66h40l-2 20h-36z" fill="#f4ecdf"/><rect x="64" y="26" width="10" height="9" fill="#eef6fb" opacity=".8"/><rect x="82" y="42" width="10" height="9" fill="#d7c2ad" opacity=".7"/>`,
  drink:()=>`${sh}<path d="M58 22h44l-6 66h-32z" fill="#fff" stroke="${RIM}" stroke-width="2"/><path d="M60 60h40l-3 26h-34z" fill="#9cc46a"/><path d="M59 32h42l-2 28h-38z" fill="#f6f1e2"/><line x1="86" y1="8" x2="80" y2="70" stroke="#e2483d" stroke-width="4"/>`
 };
-const PH={}; // シェア用：写真なし。全店イラストで表示
+const PH={};D.forEach(d=>PH[d.id]=1); // 全56店に写真あり(img/p{id}.jpg)。写真のない店を足すときは delete PH[id] でイラストに戻る
 const pic=d=>PH[d.id]?`<img src="img/p${d.id}.jpg" alt="${esc(d.name)}の${esc(d.dish)}" loading="lazy" width="640" height="400">`:`<svg viewBox="0 0 160 100" aria-hidden="true">${(IC[d.ic]||IC.dry)()}</svg>`;
 const AREAS=['頭城','礁溪','壯圍','宜蘭市','員山','五結','羅東','冬山','三星','蘇澳','不明'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
