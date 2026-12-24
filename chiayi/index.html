@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>嘉義グルメ地図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 屋台の手書き看板のような、にぎやかだけど読みやすい食べ歩き帳
+   IDEA: 嘉義の街なかの食べ歩き帳
+   PICTURE: 店の位置をジャンル色の丸印で打った略図
+   COLOUR and TYPE: 田んぼの緑を地、朱赤の看板色をアクセント／Noto Serif TCの見出し＋Noto Sans TC
+   LAYOUT: 上に地図と絞り込み、下に店のカード一覧 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8f1,#10140f);--ink:light-dark(#18201a,#e7ece4);--mut:light-dark(#5c6a5f,#9fac9f);--card:light-dark(#ffffff,#192019);--line:light-dark(#dfe6d8,#2b352b);--land:light-dark(#e3ecd5,#1d2a1d);--sea:light-dark(#cfe3ec,#0f2230);--red:light-dark(#c8322a,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Noto Serif TC",serif;line-height:1.1;text-wrap:balance;margin:0}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.lead h1{font-size:clamp(32px,5vw,48px)}
+.lead h1 span{color:var(--red)}
+.lead p{color:var(--mut);margin:12px 0 0;max-width:60ch}
+.stats{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 0;font-size:14px;color:var(--mut)}
+.stats b{font-size:22px;color:var(--ink);margin-inline-end:4px}
+.mapbox{background:var(--sea);border-radius:18px;overflow:hidden;position:relative;aspect-ratio:4/5;max-height:640px;width:100%;box-shadow:0 1px 0 var(--line)}
+.mapbox svg,.mapbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.dot{cursor:pointer;transition:r .15s}
+.dot:hover,.dot.on{stroke:var(--ink);stroke-width:2.5}
+.dot.off{opacity:.12;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.15);display:none}
+.attr{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--mut)}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.mapbox{aspect-ratio:1/1.05}}
+.gmap[hidden]{display:none}.mapbox{aspect-ratio:4/3;max-height:none}@media(max-width:820px){.mapbox{aspect-ratio:4/3}}
+</style>
+<section class="band top">
+  <div class="lead">
+    <h1>嘉義、<span>何を食べる？</span></h1>
+    <p>Threadsの投稿「去嘉義要住在哪裡呀，嘉義有什麼好吃的」のコメント欄で、地元の人たちが勧めていた店を一枚にまとめました。丸印かカードを押すと、その店をハイライトします。</p>
+    <div class="stats" id="stats"></div>
+    <a class="gmap" id="allmap" href="#" target="_blank" rel="noopener" hidden>Googleマップで全店を見る</a>
+    <div id="filters"></div>
+  </div>
+  <div class="mapbox" id="mapbox">
+    <svg id="map" role="img" aria-label="嘉義市内の略図と店の位置"></svg>
+    <div class="tip" id="tip"></div>
+    <div class="attr" id="attr">店の位置・営業時間: Google Maps(2026年12月時点)／地図は略図。新港鄉の3店は地図の外</div>
+  </div>
+</section>
+
+<style>
+#filters{margin-top:20px;display:grid;gap:12px}
+.gmap{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:10px 20px;border-radius:999px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+.gmap:hover{filter:brightness(1.08)}.gmap:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.mapbox .gmap{position:absolute;right:12px;top:12px;margin:0;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.2);z-index:2}
+.frow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.frow>span{font-size:13px;color:var(--mut);width:4.5em;flex:none}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip:focus-visible,.card:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.search{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 14px;font-size:16px;width:100%;max-width:340px;color:var(--ink)}
+</style>
+
+<style>
+.listhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:16px}
+.listhead h2{font-size:clamp(24px,3vw,32px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card.on{box-shadow:0 0 0 3px var(--red);transform:translateY(-2px)}
+.card h3{margin:0;font-size:18px;line-height:1.3}
+.pic{margin:-16px -16px 4px;border-radius:15px 15px 0 0;background:color-mix(in srgb,var(--t) 14%,var(--card));position:relative;overflow:hidden}
+.pic svg{display:block;width:100%;height:auto;aspect-ratio:16/10;padding:10px 14px 4px}
+.pic img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover}
+.pic figcaption{position:absolute;left:10px;bottom:8px;background:var(--card);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.tags{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px}
+.tag{padding:2px 9px;border-radius:999px;background:var(--land);white-space:nowrap}
+.tag.g{color:#fff}
+.price{font-size:14px;font-weight:500;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin:0}
+.hr{font-size:14px;margin:0;font-weight:500;font-variant-numeric:tabular-nums}
+.hr span{color:var(--red);margin-inline-end:2px}
+.src{font-size:12.5px;color:var(--mut)}
+.warn{font-size:12.5px;color:var(--red)}
+.card a{font-size:14px;color:var(--red);font-weight:500;text-decoration:none;margin-top:auto;padding-top:4px;align-self:flex-start;min-height:32px;display:inline-flex;align-items:center}
+.card a:hover{text-decoration:underline}
+.empty{color:var(--mut);padding:24px 0}
+.foot{font-size:13px;color:var(--mut);border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
+</style>
+<section class="band">
+  <div class="listhead"><h2 id="count">お店一覧</h2><input class="search" id="q" type="search" placeholder="店名・料理で探す(例：豆花)" aria-label="店名・料理で探す"></div>
+  <div class="grid" id="grid"></div>
+  <p class="foot">料理の絵は定番メニューをイメージしたイラストで、実際の盛り付けとは違います。<code>img</code> フォルダに <code>p番号.jpg</code> の写真を入れると、その店は写真に切り替わります。<br>価格帯はコメントや店の種類から見た目安で、「$」は1人200元くらいまで、「$$」は200〜600元くらいの店です。1元≒約4.8円です。<br>「店名要確認」の印は、コメントの店名・場所とGoogleマップで見つかった店が完全には一致しないものです。行く前にGoogleマップで確かめてください。<br>「七面鳥ご飯めぐりの表」は、コメントに貼られていた画像「正宗嘉義一日半遊 不休息吃狂行程」(綠豆嘉義人 作)に載っていた店です。<br>出典：Threads @zeke_6973 の投稿のコメント(qqiechup、y.ty.00、___ypyp___、table_for_duo、ocean_and_moutain、lei.lei182、w840410j、gemini_134340_grace ほか)。</p>
+</section>
+
+<script>
+{
+const MYMAP=''; // GoogleマイマップのIDを入れると、略図の代わりにマイマップを埋め込む(共有を「リンクを知っている全員」にしておくこと)
+const G={
+ turkey:{n:'七面鳥ご飯',c:'#c8322a'},
+ noodle:{n:'麺・粥・スープ',c:'#e07a1f'},
+ dim:{n:'餃子・包子',c:'#b8900b'},
+ snack:{n:'屋台おやつ・軽食',c:'#7a5230'},
+ meat:{n:'肉料理',c:'#8a3b6b'},
+ sea:{n:'料理店・洋食・カレー',c:'#1f6f8b'},
+ sweet:{n:'デザート・ドリンク',c:'#d4507a'},
+ cafe:{n:'カフェ・朝ごはん',c:'#2f8a4e'}
+};
+const S={cmt:'コメントのおすすめ',tur:'七面鳥ご飯めぐりの表'};
+const D=[{"id":0,"name":"阿宏師火雞肉飯(光華阿宏火雞肉飯總店)","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"コメントと「七面鳥ご飯めぐり」の表の両方に登場","src":"cmt","lat":23.478582,"lng":120.45223,"pid":"ChIJ5wJfhyWUbjQRG_DhFBgvW7g","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:30–20:00／無休"},
+{"id":1,"name":"嘉義肉羹專賣店","area":"嘉義市西區","g":"noodle","tier":1,"price":"$","note":"コメントによると、今は持ち帰りのみ","src":"cmt","lat":23.477784,"lng":120.446494,"pid":"ChIJMY4j0C-UbjQRhtan05xSIRs","unc":false,"dish":"とろみ肉スープ","ic":"geng","hr":"08:30–22:30(月金 08:30–16:00、土 10:00–19:00)／無休"},
+{"id":2,"name":"嘉義黑人涼麵","area":"嘉義市西區","g":"noodle","tier":1,"price":"$","note":"嘉義の冷やし麺は、ごまだれにマヨネーズを合わせるのが特徴","src":"cmt","lat":23.470305,"lng":120.438101,"pid":"ChIJWyuu5SCUbjQRXmD_g9GLHGE","unc":false,"dish":"冷やし麺","ic":"dry","hr":"10:30–17:30(土日 10:30–16:00)／月休"},
+{"id":3,"name":"阿波鴨肉麵","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"「汁なし麺がおすすめ。たれが甘めでおいしい」。休みはFacebookで告知","src":"cmt","lat":23.475975,"lng":120.451707,"pid":"ChIJpb7OwTCUbjQRFU0qdF4NUv4","unc":false,"dish":"鴨肉の汁なし麺","ic":"dry","hr":"10:00–19:45／無休"},
+{"id":4,"name":"巴倫司康","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"「その場で食べて、生クリームを必ず付ける」。コメントの表記は「巴倫斯康」","src":"cmt","lat":23.479732,"lng":120.45138,"pid":"ChIJA3VoPP6VbjQRKQTeTZNYr3Q","unc":false,"dish":"スコーン","ic":"bun","hr":"12:00–19:00／無休"},
+{"id":5,"name":"嘉義品安豆漿豆花","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"「豆乳シャーベットとタロ芋団子を足すのがおすすめ」","src":"cmt","lat":23.478867,"lng":120.450882,"pid":"ChIJ33K_bTGUbjQRgfi5d2nnnKw","unc":false,"dish":"豆乳豆花","ic":"redbean","hr":"11:00–22:00(日10:00〜)／無休"},
+{"id":6,"name":"阿娥豆漿豆花","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"甘さ控えめが好きな人向け。3人のコメントに登場","src":"cmt","lat":23.476732,"lng":120.450726,"pid":"ChIJcaJEVjCUbjQRrjAjfy2-be8","unc":false,"dish":"豆乳豆花","ic":"redbean","hr":"14:00–23:00／火休"},
+{"id":7,"name":"安南河粉","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"「フォーも炒め米麺もおいしい。何を頼んでも当たり」","src":"cmt","lat":23.482547,"lng":120.456019,"pid":"ChIJPzacHjWUbjQRdFI-Cu4ZsIM","unc":false,"dish":"フォー・炒め米麺","ic":"beef","hr":"11:00–20:25／無休"},
+{"id":8,"name":"林聰明沙鍋魚頭","area":"嘉義市東區","g":"sea","tier":2,"price":"$$","note":"魚の頭が苦手なら野菜の土鍋(沙鍋菜)でよい。七面鳥ご飯も頼める","src":"cmt","lat":23.478773,"lng":120.450253,"pid":"ChIJec9IdTGUbjQR3flv4mZlLV0","unc":false,"dish":"魚の頭の土鍋煮込み","ic":"fish","hr":"11:30–21:00／火休"},
+{"id":9,"name":"嘉龍牌香腸(嘉龍牌黑香腸)","area":"嘉義市西區","g":"snack","tier":1,"price":"$","note":"1980年創業の炭火焼きソーセージの屋台。もち米の腸詰めもある。「548特製意麵」と同じ店先で、地図のリンクはその店を開く","src":"cmt","lat":23.473771,"lng":120.446023,"pid":"ChIJd5qUMSWUbjQRa84C189ZNuw","unc":true,"dish":"炭火焼きソーセージ","ic":"sausage","hr":"不明(同じ店先の548特製意麵は11:00–22:00／木休)"},
+{"id":10,"name":"阿玲水餃煎餃","area":"嘉義市東區","g":"dim","tier":1,"price":"$","note":"コメントの表記は「阿玲煎餃」","src":"cmt","lat":23.482681,"lng":120.462346,"pid":"ChIJx-SHLkuUbjQRBffrdM8zfdE","unc":false,"dish":"焼き餃子","ic":"dumpling","hr":"11:00–13:50・17:00–20:20／無休"},
+{"id":11,"name":"阿吉鱔魚麵","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"営業は金・土・日の午後だけ","src":"cmt","lat":23.477655,"lng":120.452995,"pid":"ChIJWQollTaUbjQRvkgEvR3yufQ","unc":false,"dish":"タウナギ麺","ic":"dry","hr":"15:00–19:00／月・火・水・木休"},
+{"id":12,"name":"阿美臭豆腐","area":"嘉義市東區","g":"snack","tier":1,"price":"$","note":"","src":"cmt","lat":23.477571,"lng":120.453712,"pid":"ChIJFx0ECjOUbjQRBnFRa0jZTOo","unc":false,"dish":"臭豆腐","ic":"tofu","hr":"14:00–22:00(日 09:00–22:00)／水休"},
+{"id":13,"name":"福州傻瓜意麵","area":"嘉義市西區","g":"noodle","tier":1,"price":"$","note":"「傻瓜乾麵」と呼ばれる、自分でたれを混ぜる汁なし麺","src":"cmt","lat":23.477232,"lng":120.446237,"pid":"ChIJi5a0NzCUbjQRM0bYkIWtNYk","unc":false,"dish":"福州式の汁なし麺","ic":"dry","hr":"11:30–20:00／無休"},
+{"id":14,"name":"余媽媽老麵店(創始店)","area":"嘉義市西區","g":"noodle","tier":1,"price":"$","note":"推しは「陽春乾麵」(具なしの汁なし麺)。保安分店もある","src":"cmt","lat":23.472477,"lng":120.445939,"pid":"ChIJywS0wiSUbjQREyBzhS3Bupc","unc":false,"dish":"具なしの汁なし麺","ic":"dry","hr":"10:45–13:45・16:30–19:45／日休"},
+{"id":15,"name":"九天宮月眉鴨肉焿","area":"新港鄉","g":"noodle","tier":1,"price":"$","note":"コメントの表記は「月眉鴨肉羹」。嘉義市内から離れた新港鄉にある","src":"cmt","lat":23.519661,"lng":120.349119,"pid":"ChIJe2JoyoiXbjQRcKYtP7huz7U","unc":false,"dish":"鴨肉のとろみスープ","ic":"geng","hr":"11:00–13:00・17:00–19:00／木休"},
+{"id":16,"name":"陳氏姊妹蒸餃","area":"新港鄉","g":"dim","tier":1,"price":"$","note":"新港鄉にある","src":"cmt","lat":23.554131,"lng":120.345601,"pid":"ChIJ48meA1W9bjQRCkh2RRpiMkk","unc":false,"dish":"蒸し餃子","ic":"dumpling","hr":"10:30–17:00／無休"},
+{"id":17,"name":"山越拉麵","area":"嘉義市東區","g":"noodle","tier":2,"price":"$$","note":"","src":"cmt","lat":23.478867,"lng":120.450557,"pid":"ChIJuQI4MjKUbjQR9NMuTG1I33E","unc":false,"dish":"ラーメン","ic":"soup","hr":"12:00–14:00・17:00–21:00(水 17:00–21:00、日 11:30–14:00・17:00–21:00)／火休"},
+{"id":18,"name":"煙拉麵けむり","area":"嘉義市西區","g":"noodle","tier":2,"price":"$$","note":"","src":"cmt","lat":23.476932,"lng":120.444984,"pid":"ChIJ0UuwxaWVbjQR0f9x1-MC-s0","unc":false,"dish":"ラーメン","ic":"soup","hr":"16:20–21:15／水休"},
+{"id":19,"name":"八谷 豬排 咖哩 民族店","area":"嘉義市西區","g":"meat","tier":2,"price":"$$","note":"2人のコメントに登場。文雅店もある","src":"cmt","lat":23.475529,"lng":120.445236,"pid":"ChIJj3PjZCWUbjQRXTTc_umQhHU","unc":false,"dish":"とんかつ","ic":"fried","hr":"11:30–14:00・17:00–20:30／月・火休"},
+{"id":20,"name":"興 烤串 海鮮 鍋燒","area":"嘉義市東區","g":"sea","tier":2,"price":"$$","note":"コメントの表記は「興 台式海鮮酒食」。夜だけの居酒屋","src":"cmt","lat":23.478485,"lng":120.451402,"pid":"ChIJg4YcvjuVbjQR0S52jzBbqjE","unc":false,"dish":"串焼きと海鮮","ic":"skewer","hr":"18:00–00:00(金土 18:00–02:00)／火休"},
+{"id":21,"name":"咱台灣人的冰","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"「かき氷のほかに、さつまいもの蜜煮も頼める」","src":"cmt","lat":23.477293,"lng":120.448613,"pid":"ChIJAVXqNzCUbjQRkFLmUjG6yfo","unc":false,"dish":"かき氷","ic":"ice","hr":"12:40–20:30／水休"},
+{"id":22,"name":"金馬肉粥","area":"嘉義市西區","g":"noodle","tier":1,"price":"$","note":"「少ないお金でテーブルいっぱい。おかずと揚げ物をたくさん足す」。夜営業","src":"cmt","lat":23.473249,"lng":120.445596,"pid":"ChIJvSxjOiSUbjQRME8yUHkPexY","unc":false,"dish":"肉粥とおかず","ic":"congee","hr":"17:00–01:00／火休"},
+{"id":23,"name":"崇文錦魯麵","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"「にんにくを必ず入れる。魚団子がすごくおいしい」","src":"cmt","lat":23.472,"lng":120.453467,"pid":"ChIJ4YXCMzqUbjQRHnPlORaSFOo","unc":false,"dish":"とろみあんかけ麺","ic":"soup","hr":"10:30–18:00／火休"},
+{"id":24,"name":"阿溪雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"「朝6時から行列。半熟卵と辛味を足す」。表では「アヒルの卵と一緒に」","src":"cmt","lat":23.472542,"lng":120.442638,"pid":"ChIJjQ90PiSUbjQRjCMx3C3Pjx0","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"06:00–13:30／水・木休"},
+{"id":25,"name":"王家祖傳本產牛雜湯","area":"嘉義市東區","g":"meat","tier":1,"price":"$","note":"東市場の中。コメントの表記は「東市場牛雜湯」","src":"cmt","lat":23.479017,"lng":120.454387,"pid":"ChIJGRIoXMOVbjQRXzoLy6llhfM","unc":false,"dish":"牛もつスープ","ic":"beef","hr":"06:00–13:00／月休"},
+{"id":26,"name":"國華街煎粿","area":"嘉義市西區","g":"snack","tier":1,"price":"$","note":"朝だけの店","src":"cmt","lat":23.487362,"lng":120.446978,"pid":"ChIJN7ijo9KVbjQRLDvyUdpBZGI","unc":false,"dish":"焼き米粉餅","ic":"ricecake","hr":"06:00–11:30／土休"},
+{"id":27,"name":"桔吉力早餐","area":"嘉義市西區","g":"cafe","tier":1,"price":"$","note":"2人のコメントに登場。「フレンチトーストをそのまま頼む」","src":"cmt","lat":23.472175,"lng":120.442637,"pid":"ChIJ0yHQFSSUbjQRqCIGHXsamHA","unc":false,"dish":"フレンチトースト","ic":"bun","hr":"06:00–13:20／日休"},
+{"id":28,"name":"阿焜早點","area":"嘉義市西區","g":"cafe","tier":1,"price":"$","note":"「カリッと音がする歯ごたえ」","src":"cmt","lat":23.477539,"lng":120.442043,"pid":"ChIJicDtTi-UbjQRGHaAmhWkue4","unc":false,"dish":"胡椒ネギ餅","ic":"scallion","hr":"07:00–12:00・14:30–19:00／土・日休"},
+{"id":29,"name":"新港鴨肉羹","area":"新港鄉","g":"noodle","tier":1,"price":"$","note":"「鴨肉のとろみスープは新港だけ」「辛味の粉を必ず入れる」。新港鄉の本店","src":"cmt","lat":23.554997,"lng":120.347454,"pid":"ChIJnZnL9FO9bjQRcYqS1siWLZM","unc":false,"dish":"鴨肉のとろみスープ","ic":"geng","hr":"07:00–18:30／無休"},
+{"id":30,"name":"嘉義人火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"垂楊路の店。台湾式のカレーライスもある。表では「小皿料理が豊富」","src":"cmt","lat":23.474305,"lng":120.457026,"pid":"ChIJ6ywLJDaUbjQRQRKBmkpUR1s","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"05:30–14:00／無休"},
+{"id":31,"name":"豪哥豆花","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"","src":"cmt","lat":23.469854,"lng":120.46111,"pid":"ChIJIwu-pSw0BhQR-BQiTtR9JDo","unc":false,"dish":"豆乳豆花","ic":"redbean","hr":"10:30–22:00／月休"},
+{"id":32,"name":"LoHa甘丹簡單輕茶飲 嘉義民族店","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"コメントの「甘丹」。市内に複数の店がある","src":"cmt","lat":23.475831,"lng":120.446354,"pid":"ChIJGf_L9y-UbjQRZ4hhuc7DM80","unc":false,"dish":"サトウキビ緑茶","ic":"drink","hr":"11:00–20:00／無休"},
+{"id":33,"name":"朵朵","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"外に看板がなく、中山路454號の「啾愛手作廚房」の中。電話予約が必要とのコメント","src":"cmt","lat":23.47956,"lng":120.443937,"pid":"ChIJpxJZMS-UbjQRYY2NJipheO0","unc":false,"dish":"リンゴ緑茶","ic":"drink","hr":"10:00–20:00／火・水休"},
+{"id":34,"name":"韻沏好醇茶專賣 嘉義民權店","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"コメントの表記は「韻汔好」。民族店もある","src":"cmt","lat":23.482081,"lng":120.446943,"pid":"ChIJw2V9rz-VbjQRPqOvHHu1E6A","unc":false,"dish":"リンゴ紅茶","ic":"drink","hr":"10:00–20:00(日 11:00–17:00)／無休"},
+{"id":35,"name":"大人味 日.印咖喱","area":"嘉義市東區","g":"sea","tier":2,"price":"$$","note":"「店主が細部までこだわる」。土・日が休み","src":"cmt","lat":23.478154,"lng":120.452395,"pid":"ChIJM5VlNzGUbjQRtqtP5OeP6kU","unc":false,"dish":"カレー","ic":"rice","hr":"11:00–14:00・17:00–20:00／土・日休"},
+{"id":36,"name":"金御咖哩","area":"嘉義市西區","g":"sea","tier":1,"price":"$","note":"「揚げ鶏もも肉ご飯が大好き。カレーはいまいち」","src":"cmt","lat":23.476202,"lng":120.444385,"pid":"ChIJc8vIgS-UbjQRaaOQLuqJvMo","unc":false,"dish":"揚げ鶏もも肉ご飯","ic":"fried","hr":"09:30–14:30・16:00–20:00／日休"},
+{"id":37,"name":"貳頭雞炸飲店","area":"嘉義市西區","g":"snack","tier":1,"price":"$","note":"甘口の揚げ鶏が好きな人向け。深夜まで","src":"cmt","lat":23.481192,"lng":120.44595,"pid":"ChIJgUafbUqVbjQR1oh9RBIWVXA","unc":false,"dish":"甘口フライドチキン","ic":"fried","hr":"15:30–02:30／無休"},
+{"id":38,"name":"嘉義車頭火雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"嘉義駅の向かいで便利","src":"cmt","lat":23.478368,"lng":120.441769,"pid":"ChIJQ99uUi6UbjQRX-ngPKaDlSM","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–20:30／水休"},
+{"id":39,"name":"桃城三禾火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"コメントと「七面鳥ご飯めぐり」の表の両方に登場","src":"cmt","lat":23.483899,"lng":120.461437,"pid":"ChIJb_-7NzWUbjQR1cPDwL-uOZQ","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–19:00／木・金休"},
+{"id":40,"name":"可口火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"cmt","lat":23.480819,"lng":120.459852,"pid":"ChIJ7bD7iUqUbjQRBRQtjgG1nps","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:30–14:00・16:30–19:30(金土日 10:30–19:30)／水休"},
+{"id":41,"name":"檜町火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"cmt","lat":23.476224,"lng":120.453474,"pid":"ChIJfffYr2SVbjQRD3sgPSzpMXs","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"11:00–15:00・17:00–20:00／水・木休"},
+{"id":42,"name":"這一家火雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"","src":"cmt","lat":23.489007,"lng":120.435584,"pid":"ChIJR0kESliXbjQRk6O41ci73wA","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"11:00–14:00・16:30–19:00／水・日休"},
+{"id":43,"name":"榮興茶行","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"台林店もある","src":"cmt","lat":23.475569,"lng":120.445787,"pid":"ChIJsRFlYSWUbjQRV1bEUxAymXk","unc":false,"dish":"仙草ゼリー入りのお茶","ic":"drink","hr":"10:00–19:00(金土日 10:00–18:00)／無休"},
+{"id":44,"name":"三味果汁","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"成仁街50號の店","src":"cmt","lat":23.476738,"lng":120.452585,"pid":"ChIJfURyslCVbjQRGoCh8NhTKq0","unc":false,"dish":"フルーツジュース","ic":"drink","hr":"10:00–22:00／火休"},
+{"id":45,"name":"嘉義諸羅山涼麵","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"","src":"cmt","lat":23.473578,"lng":120.457812,"pid":"ChIJFbnJ9jeUbjQROwMRlNMZTgI","unc":false,"dish":"冷やし麺","ic":"dry","hr":"07:30–14:00／無休"},
+{"id":46,"name":"黃記涼麵涼圓","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"","src":"cmt","lat":23.474568,"lng":120.451848,"pid":"ChIJ9Vj5dzGUbjQRhikgtDJskbU","unc":false,"dish":"冷やし麺","ic":"dry","hr":"09:00–18:00／月・火休"},
+{"id":47,"name":"羅家涼麵","area":"嘉義市東區","g":"noodle","tier":1,"price":"$","note":"午前中だけ","src":"cmt","lat":23.474841,"lng":120.458015,"pid":"ChIJsWXT6TeUbjQRdEYDxzc5V9E","unc":false,"dish":"冷やし麺","ic":"dry","hr":"07:00–11:30／木休"},
+{"id":48,"name":"北回水晶餃","area":"嘉義市東區","g":"dim","tier":1,"price":"$","note":"皮が透明な餃子","src":"cmt","lat":23.480528,"lng":120.454333,"pid":"ChIJHfNUFDSUbjQRBVTlfRGqbL8","unc":false,"dish":"水晶餃子","ic":"dumpling","hr":"09:00–18:00／日休"},
+{"id":49,"name":"好味道肉包店","area":"嘉義市東區","g":"dim","tier":1,"price":"$","note":"コメントの「好味道」。営業時間は不明","src":"cmt","lat":23.480048,"lng":120.455094,"pid":"ChIJWd6-gyuVbjQRCJ_hZ5KNBZc","unc":true,"dish":"水晶餃子","ic":"dumpling","hr":"不明"},
+{"id":50,"name":"桃城豆花 光華路","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"興業店もある","src":"cmt","lat":23.478024,"lng":120.453001,"pid":"ChIJkbEh7lWVbjQRqaxDoePIfQk","unc":false,"dish":"豆花","ic":"redbean","hr":"09:00–21:30(土 09:00–22:00)／水休"},
+{"id":51,"name":"嘉糖水豆花甜品制研所","area":"嘉義市西區","g":"sweet","tier":1,"price":"$","note":"","src":"cmt","lat":23.491731,"lng":120.445031,"pid":"ChIJx6q5wJyVbjQR0QOf3eOEUKc","unc":false,"dish":"豆花","ic":"redbean","hr":"15:00–20:30／水休"},
+{"id":52,"name":"諸羅山香腸","area":"嘉義市東區","g":"snack","tier":1,"price":"$","note":"","src":"cmt","lat":23.478159,"lng":120.453481,"pid":"ChIJAZsKtTaUbjQRxVp80XTxhwY","unc":false,"dish":"ソーセージ","ic":"sausage","hr":"15:00–21:30／無休"},
+{"id":53,"name":"小江壺生煎包","area":"嘉義市西區","g":"dim","tier":1,"price":"$","note":"","src":"cmt","lat":23.474065,"lng":120.44036,"pid":"ChIJo0hUZwCVbjQRxBkjS3wmaoo","unc":false,"dish":"焼き小籠包","ic":"xlb","hr":"08:00–17:00(金土日 08:00–13:00)／月休"},
+{"id":54,"name":"純情專売所","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"休みはInstagramで告知","src":"cmt","lat":23.479939,"lng":120.450456,"pid":"ChIJtx-3FDGUbjQR2fxgs5IpbSI","unc":false,"dish":"ベビーカステラ","ic":"bun","hr":"13:00–18:00／水休"},
+{"id":55,"name":"劉湯圓甜酒釀燒冷冰","area":"嘉義市東區","g":"sweet","tier":1,"price":"$","note":"","src":"cmt","lat":23.477519,"lng":120.460541,"pid":"ChIJUWrsjUmUbjQRQ_a5nhU6F8U","unc":false,"dish":"白玉団子","ic":"redbean","hr":"12:00–22:00(日 12:00–18:30)／無休"},
+{"id":56,"name":"阿潘肉包 創始-文化店","area":"嘉義市西區","g":"dim","tier":1,"price":"$","note":"「カレー餃子がおいしい」","src":"cmt","lat":23.490589,"lng":120.445498,"pid":"ChIJM4YTBtGVbjQRz7tOMotpIfE","unc":false,"dish":"肉まん","ic":"bun","hr":"08:30–18:00／無休"},
+{"id":57,"name":"Liaison栗葉","area":"嘉義市東區","g":"sea","tier":2,"price":"$$","note":"営業情報はInstagramで告知","src":"cmt","lat":23.476612,"lng":120.452472,"pid":"ChIJ6VHmMGWVbjQRqIhy-9z29Ks","unc":false,"dish":"パスタ","ic":"dry","hr":"11:00–17:30／月・日休"},
+{"id":58,"name":"崇沐義大利麵餐廳","area":"嘉義市西區","g":"sea","tier":2,"price":"$$","note":"先にオンラインで予約","src":"cmt","lat":23.486871,"lng":120.438261,"pid":"ChIJp5KlBwCVbjQRsqlpbmFjd80","unc":false,"dish":"パスタ","ic":"dry","hr":"16:00–21:00／水・木休"},
+{"id":59,"name":"久里山廚房 Kurisan","area":"嘉義市東區","g":"sea","tier":2,"price":"$$","note":"","src":"cmt","lat":23.480103,"lng":120.457854,"pid":"ChIJwSuTtU-VbjQRceHNxS_QqMo","unc":false,"dish":"パスタ","ic":"dry","hr":"11:00–14:00・17:00–20:00／無休"},
+{"id":60,"name":"島上西西","area":"嘉義市東區","g":"cafe","tier":2,"price":"$$","note":"営業は土・日・月・火","src":"cmt","lat":23.483701,"lng":120.488188,"pid":"ChIJycmwnKqVbjQRhIpPa8R2VkU","unc":false,"dish":"ブランチ","ic":"crepe","hr":"10:00–17:00／水・木・金休"},
+{"id":61,"name":"hoyohoyo早午餐","area":"嘉義市東區","g":"cafe","tier":2,"price":"$$","note":"休みはFacebookで告知","src":"cmt","lat":23.483669,"lng":120.453754,"pid":"ChIJfzRUsImVbjQRmxHvYg0sHfQ","unc":false,"dish":"ブランチ","ic":"crepe","hr":"08:30–16:00(土日 09:00–16:30)／無休"},
+{"id":62,"name":"Archers Kitchen 弓箭手","area":"嘉義市西區","g":"cafe","tier":2,"price":"$$","note":"「サンドイッチがすごくおいしい」","src":"cmt","lat":23.471484,"lng":120.452248,"pid":"ChIJr4ZlZS6UbjQR1OusZ6vqUZU","unc":false,"dish":"サンドイッチ","ic":"bun","hr":"09:00–17:00／火・水休"},
+{"id":63,"name":"明明MingMing","area":"嘉義市西區","g":"cafe","tier":2,"price":"$$","note":"休みはInstagram・Facebookで告知","src":"cmt","lat":23.488544,"lng":120.447037,"pid":"ChIJmaNUYxCVbjQRcsMfz48_EAw","unc":false,"dish":"コーヒー","ic":"coffee","hr":"13:00–18:00・19:00–23:30／水・木・金休"},
+{"id":64,"name":"荏苒咖啡","area":"嘉義市東區","g":"cafe","tier":2,"price":"$$","note":"","src":"cmt","lat":23.48013,"lng":120.466898,"pid":"ChIJ5ZSuocqVbjQRhLb3tg-8mms","unc":false,"dish":"コーヒー","ic":"coffee","hr":"09:00–17:00／水・木休"},
+{"id":65,"name":"花居咖啡 HUA COFFEE","area":"嘉義市東區","g":"cafe","tier":2,"price":"$$","note":"「バスクチーズケーキがおいしい」","src":"cmt","lat":23.482976,"lng":120.452851,"pid":"ChIJ6fD0FIeVbjQRQ_-guHm5kQc","unc":false,"dish":"バスクチーズケーキ","ic":"coffee","hr":"10:00–18:00(土日 10:00–20:00)／無休"},
+{"id":66,"name":"肉嘞忠義總店","area":"嘉義市西區","g":"meat","tier":2,"price":"200〜400元","note":"コメントのGoogleマップ画面から。店内なら味噌汁がおかわり無料","src":"cmt","lat":23.479927,"lng":120.447339,"pid":"ChIJBTJMxeWVbjQRjO7GhKZm78Q","unc":false,"dish":"肉の丼","ic":"rice","hr":"11:00–14:00・17:00–21:00／無休"},
+{"id":67,"name":"國王的菜 印度餐廳","area":"嘉義市西區","g":"sea","tier":2,"price":"400〜600元","note":"コメントのGoogleマップ画面と料理写真から。店の裏が線路","src":"cmt","lat":23.483355,"lng":120.446061,"pid":"ChIJUw4NLcuVbjQROdt_RJmeo-k","unc":false,"dish":"インドカレーとナン","ic":"soup","hr":"11:30–14:30・17:00–21:00(土日 11:00–14:30・17:00–21:00)／火休"},
+{"id":68,"name":"桃城南門 雞肉飯(安和總店)","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では「豚足も頼める」","src":"tur","lat":23.476258,"lng":120.45848,"pid":"ChIJtcLEKDaUbjQR5ZYxKWYfEHo","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"06:00–12:00／無休"},
+{"id":69,"name":"郭家雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では「もち米の腸詰めも頼める」。未明4時まで","src":"tur","lat":23.478472,"lng":120.44985,"pid":"ChIJjXe-pjGUbjQR2d309cv18cE","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–04:00／無休"},
+{"id":70,"name":"劉里長火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では「スペアリブがおいしい」","src":"tur","lat":23.478331,"lng":120.450184,"pid":"ChIJeRx_YACVbjQRMTG8o9SGREk","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"09:00–14:30・16:00–19:00／月休"},
+{"id":71,"name":"大同火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では「小皿料理が多い」","src":"tur","lat":23.476674,"lng":120.458551,"pid":"ChIJ6ywLJDaUbjQRiAKRkjtJzrY","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–16:00／火休"},
+{"id":72,"name":"和平嘉義火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.474927,"lng":120.457632,"pid":"ChIJFaNOwTeUbjQRKXSeImLy2M4","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"07:30–17:00／無休"},
+{"id":73,"name":"嘉義阿麗雞肉飯總店","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.480568,"lng":120.456488,"pid":"ChIJz_xNczaUbjQRv4V0oFQTF0c","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"06:00–13:30(木 06:00–14:00)／無休"},
+{"id":74,"name":"嘉義公園火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では新生路。Googleマップでは忠孝路の店が出た","src":"tur","lat":23.488802,"lng":120.453563,"pid":"ChIJScvQjMuVbjQRZ4h99P4DfmI","unc":true,"dish":"七面鳥ご飯","ic":"rice","hr":"06:00–13:30／火休"},
+{"id":75,"name":"博愛雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.485186,"lng":120.442778,"pid":"ChIJ96dWyJiWbjQRkPPbz81sb-c","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"06:00–14:00／木休"},
+{"id":76,"name":"阿明火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"表では延平街。Googleマップでは吳鳳北路の店が出た","src":"tur","lat":23.477479,"lng":120.453275,"pid":"ChIJaZGj2zaUbjQRP9M4bRXQs5Y","unc":true,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–14:00・16:30–20:00／無休"},
+{"id":77,"name":"蕭老師火雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.486548,"lng":120.438704,"pid":"ChIJOwp54CqUbjQRIymP0fJYv9k","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–14:00・16:00–20:00／金休"},
+{"id":78,"name":"東門雞肉飯 和平店","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"朝5時から","src":"tur","lat":23.479011,"lng":120.457049,"pid":"ChIJ4X2ehEmUbjQRmSw-iIi32r8","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"05:00–20:30／無休"},
+{"id":79,"name":"呆獅雞肉飯","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.475323,"lng":120.443709,"pid":"ChIJ5TjOmiWUbjQRZGcb6J3csEI","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:30–20:30／無休"},
+{"id":80,"name":"民主火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.476608,"lng":120.457432,"pid":"ChIJ6ywLJDaUbjQRVGXMs5vSlAE","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"10:00–20:40／無休"},
+{"id":81,"name":"簡單火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"","src":"tur","lat":23.477224,"lng":120.467529,"pid":"ChIJ6ywLJDaUbjQRdyd1qNEqENY","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"08:30–20:00／火休"},
+{"id":82,"name":"阿霞火雞肉飯 創始店","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"二代店(中正路)もある","src":"tur","lat":23.482725,"lng":120.448874,"pid":"ChIJhcsuZACVbjQRQmuCWzQQpIA","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"11:00–14:15・17:00–20:15／水休"},
+{"id":83,"name":"阿樓師火雞肉飯","area":"嘉義市東區","g":"turkey","tier":1,"price":"$","note":"夕方から深夜まで","src":"tur","lat":23.476892,"lng":120.453653,"pid":"ChIJz4Ha1jaUbjQR79-oqLvbkkY","unc":false,"dish":"七面鳥ご飯","ic":"rice","hr":"16:00–00:00／無休"},
+{"id":84,"name":"阿信美食","area":"嘉義市西區","g":"turkey","tier":1,"price":"$","note":"表では「阿信火雞肉飯」。夜9時40分から未明まで","src":"tur","lat":23.478892,"lng":120.449465,"pid":"ChIJu4FMRTGUbjQRDAYYD553vyk","unc":true,"dish":"七面鳥ご飯","ic":"rice","hr":"21:40–03:10／無休"}];
+const RIM='#2f5d8c',CER='#f4efe6';
+const sh='<ellipse cx="80" cy="92" rx="56" ry="6" fill="#000" opacity=".12"/>';
+const bowl=(soup,top)=>`${sh}<path d="M26 48Q80 108 134 48Z" fill="${CER}" stroke="${RIM}" stroke-width="2.5"/><path d="M40 70q40 14 80 0" stroke="${RIM}" stroke-width="1.5" fill="none" opacity=".5"/><ellipse cx="80" cy="48" rx="54" ry="13" fill="${soup}" stroke="${RIM}" stroke-width="2.5"/>${top}`;
+const plate=top=>`${sh}<ellipse cx="80" cy="70" rx="64" ry="20" fill="${CER}" stroke="${RIM}" stroke-width="2.5"/><ellipse cx="80" cy="68" rx="48" ry="13" fill="none" stroke="${RIM}" stroke-width="1" opacity=".4"/>${top}`;
+const greens=(n,y)=>Array.from({length:n},(_,i)=>`<circle cx="${44+i*72/n}" cy="${y+(i%2)*4}" r="2.6" fill="#5aa83a"/>`).join('');
+const strands=(c,y,w=4)=>[0,5,10].map(o=>`<path d="M36 ${y+o}q11-8 22 0t22 0t22 0t22 0" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`).join('');
+const balls=(c,ps,r=7)=>ps.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="#0002"/>`).join('');
+const IC={
+ dry:()=>bowl('#c98a4b',strands('#efcf8a',40)+'<path d="M62 44q18-10 36 0" stroke="#7a4a1e" stroke-width="7" fill="none" stroke-linecap="round"/>'+greens(6,46)),
+ soup:()=>bowl('#a85a33',strands('#f1dfb5',42,2.5)+balls('#d6c3a5',[[62,47],[96,45]],5)+greens(7,44)),
+ fishball:()=>bowl('#e8d9b8',strands('#fbf5e8',44,3)+balls('#fbfaf5',[[58,45],[78,42],[100,46]],8)+greens(5,40)),
+ wonton:()=>bowl('#e8d9b8',['M50 46q10-12 20 0q-10 6-20 0','M74 42q10-12 20 0q-10 6-20 0','M96 47q10-12 20 0q-10 6-20 0'].map(d=>`<path d="${d}" fill="#fbf6ea" stroke="#c9b48c"/>`).join('')+greens(6,52)),
+ geng:()=>bowl('#7d4a2c',balls('#d98a6a',[[52,46],[70,42],[88,48],[104,43]],7)+greens(8,40)),
+ beef:()=>bowl('#8b3a1e',strands('#efcf8a',44,3)+['M48 40h22v9h-22z','M76 38h22v9h-22z','M92 46h20v8h-20z'].map(d=>`<path d="${d}" fill="#6a2a14" rx="3"/>`).join('')+greens(7,52)),
+ rice:()=>bowl('#ffffff','<ellipse cx="80" cy="44" rx="40" ry="10" fill="#fff"/><ellipse cx="74" cy="44" rx="22" ry="7" fill="#7a3d1a"/><circle cx="98" cy="42" r="9" fill="#fff8e6" stroke="#e6d6b0"/><circle cx="98" cy="42" r="4.5" fill="#f2a516"/>'+greens(4,38)),
+ congee:()=>bowl('#f4ecd8','<circle cx="68" cy="46" r="3" fill="#d9c79b"/><circle cx="92" cy="44" r="3" fill="#d9c79b"/>')+'<ellipse cx="24" cy="80" rx="16" ry="6" fill="#f4efe6" stroke="#2f5d8c" stroke-width="2"/><ellipse cx="24" cy="78" rx="9" ry="3" fill="#5a8a2a"/><ellipse cx="138" cy="80" rx="16" ry="6" fill="#f4efe6" stroke="#2f5d8c" stroke-width="2"/><ellipse cx="138" cy="78" rx="9" ry="3" fill="#c46a2a"/>',
+ redbean:()=>bowl('#6b2a26',balls('#fbf3ee',[[60,46],[78,42],[96,47],[86,50]],7)),
+ ice:()=>`${sh}<path d="M38 60h84l-10 28h-64z" fill="${CER}" stroke="${RIM}" stroke-width="2.5"/><path d="M40 60q8-40 40-42q32 2 40 42z" fill="#fbe3ea"/><path d="M50 50q30-14 60 0" stroke="#f3b6c6" stroke-width="6" fill="none"/><circle cx="66" cy="34" r="7" fill="#7cc04a"/><circle cx="92" cy="36" r="7" fill="#f2c230"/><circle cx="80" cy="26" r="6" fill="#e2483d"/>`,
+ xlb:()=>`${sh}<ellipse cx="80" cy="72" rx="62" ry="18" fill="#c99a5b" stroke="#8a6232" stroke-width="2.5"/><ellipse cx="80" cy="69" rx="52" ry="13" fill="#e7cf9e"/>`+[[54,62],[80,58],[106,62],[67,72],[94,72]].map(([x,y])=>`<path d="M${x-12} ${y+6}q0-16 12-18q12 2 12 18z" fill="#fbf7ef" stroke="#d8ccb4"/><path d="M${x-6} ${y-4}l6 -6l6 6" stroke="#d8ccb4" fill="none"/>`).join(''),
+ dumpling:()=>plate([[50,64],[72,60],[94,60],[116,64],[62,74],[86,75],[108,74]].map(([x,y])=>`<path d="M${x-12} ${y+4}q12-18 24 0z" fill="#fbf6ea" stroke="#cdbb95"/><path d="M${x-7} ${y-3}l3 3m4-5l2 4m4-4l-1 4" stroke="#cdbb95"/>`).join('')),
+ scallion:()=>plate('<ellipse cx="80" cy="64" rx="42" ry="14" fill="#e3a63b" stroke="#b77a1c" stroke-width="2"/><ellipse cx="80" cy="62" rx="30" ry="9" fill="#f6d36b"/><circle cx="80" cy="62" r="6" fill="#f2a516"/>'+[[60,60],[70,68],[94,58],[100,67],[86,70],[66,56]].map(([x,y])=>`<rect x="${x}" y="${y}" width="6" height="3" rx="1.5" fill="#4f9a2f"/>`).join('')+'<path d="M108 52q8 4 6 12" stroke="#c43a2a" stroke-width="3" fill="none"/>'),
+ sausage:()=>`${sh}<line x1="30" y1="88" x2="130" y2="18" stroke="#c9a46a" stroke-width="4" stroke-linecap="round"/>`+[[58,68],[78,54],[98,40]].map(([x,y])=>`<ellipse cx="${x}" cy="${y}" rx="15" ry="9" transform="rotate(-35 ${x} ${y})" fill="#a3322a" stroke="#5e1a14" stroke-width="2"/><path d="M${x-6} ${y+2}l8-6" stroke="#5e1a14" stroke-width="2"/>`).join('')+'<ellipse cx="124" cy="80" rx="10" ry="6" fill="#f4efe6" stroke="#c8b796"/>',
+ roll:()=>plate('<rect x="46" y="54" width="44" height="13" rx="6.5" fill="#d9952e" stroke="#9c6316" transform="rotate(-8 68 60)"/><rect x="52" y="66" width="44" height="13" rx="6.5" fill="#e3a63b" stroke="#9c6316" transform="rotate(6 74 72)"/><ellipse cx="108" cy="64" rx="18" ry="11" fill="#e9b45a" stroke="#a46c1c"/><path d="M98 62q6-6 14 0" stroke="#e2604a" stroke-width="3" fill="none"/>'),
+ duck:()=>plate([48,62,76,90,104].map((x,i)=>`<path d="M${x} ${70-(i%2)*4}q7-14 16 0z" fill="#b8763e" stroke="#7a4518"/><path d="M${x+2} ${68-(i%2)*4}q6-6 12 0" stroke="#fff3df" stroke-width="2" fill="none"/>`).join('')+greens(4,76)),
+ chicken:()=>plate('<path d="M48 70q0-28 34-30q30 2 32 26q-2 10-32 12q-30 0-34-8z" fill="#c9782a" stroke="#7e430f" stroke-width="2.5"/><path d="M60 52q20-10 40 0" stroke="#f0b35a" stroke-width="4" fill="none" opacity=".8"/><ellipse cx="116" cy="60" rx="8" ry="6" fill="#a95f1d" stroke="#7e430f"/><ellipse cx="46" cy="62" rx="8" ry="6" fill="#a95f1d" stroke="#7e430f"/>'),
+ fish:()=>plate('<path d="M44 66q30-24 64 0q-34 22-64 0z" fill="#b9a27a" stroke="#6e5a36" stroke-width="2"/><path d="M106 66l16-12v24z" fill="#a38c64" stroke="#6e5a36" stroke-width="2"/><circle cx="56" cy="63" r="2.5" fill="#222"/><path d="M70 58l-4 8l4 8M82 58l-4 8l4 8M94 58l-4 8l4 8" stroke="#6e5a36" fill="none"/>'+greens(3,78)),
+ eel:()=>plate('<rect x="40" y="56" width="80" height="22" rx="8" fill="#fff"/><rect x="44" y="52" width="72" height="16" rx="6" fill="#8a4a1c" stroke="#5a2c0c" stroke-width="2"/><path d="M52 56v8M64 56v8M76 56v8M88 56v8M100 56v8" stroke="#c07a3a" stroke-width="2"/>'),
+ shrimp:()=>plate([[56,66],[80,60],[104,66]].map(([x,y])=>`<path d="M${x-12} ${y}q4-14 16-10q10 6 4 16q-6 4-10-2" fill="#e8553a" stroke="#a5301c" stroke-width="2"/><path d="M${x-6} ${y-6}l-8-8" stroke="#a5301c"/>`).join('')+greens(4,78)),
+ sushi:()=>plate([[54,64],[80,60],[106,64]].map(([x,y],i)=>`<rect x="${x-14}" y="${y-2}" width="28" height="12" rx="5" fill="#fff"/><rect x="${x-16}" y="${y-8}" width="32" height="9" rx="4.5" fill="${['#f08a6a','#e2483d','#f6d36b'][i]}"/>`).join('')),
+ fried:()=>plate([50,60,70,80,90,100,110].map((x,i)=>`<rect x="${x-4}" y="${50+(i%3)*4}" width="10" height="26" rx="5" transform="rotate(${i*9-27} ${x} 66)" fill="#dba24a" stroke="#9a651c"/>`).join('')+'<ellipse cx="118" cy="78" rx="6" ry="4" fill="#f2f2e0"/>'),
+ tofu:()=>plate([[56,60],[78,56],[100,60],[66,70],[90,70]].map(([x,y])=>`<rect x="${x-10}" y="${y-8}" width="20" height="16" rx="3" fill="#d9952e" stroke="#9a5f14" stroke-width="2"/>`).join('')+'<path d="M104 72q10-4 16 2" stroke="#e8e0b0" stroke-width="5" fill="none"/><path d="M42 74q8-4 14 2" stroke="#e8e0b0" stroke-width="5" fill="none"/>'),
+ omelet:()=>plate('<ellipse cx="80" cy="64" rx="44" ry="15" fill="#f2e6c2" stroke="#c9b27a" stroke-width="2"/><path d="M50 62q30-16 60 0" stroke="#d64a3a" stroke-width="6" fill="none" opacity=".85"/>'+balls('#b8a58a',[[64,66],[82,70],[98,64]],4)+greens(6,58)),
+ crepe:()=>plate([50,72,94].map(x=>`<rect x="${x}" y="54" width="18" height="20" rx="4" fill="#f2d48a" stroke="#c49a3a" stroke-width="2"/><path d="M${x+4} 60h10M${x+4} 66h10" stroke="#5aa83a" stroke-width="2"/>`).join('')+'<ellipse cx="124" cy="72" rx="7" ry="4" fill="#c43a2a"/>'),
+ ricecake:()=>plate([[56,62],[80,58],[104,62],[68,72],[92,72]].map(([x,y])=>`<ellipse cx="${x}" cy="${y}" rx="12" ry="8" fill="#f8f4ec" stroke="#cfc4ac"/><circle cx="${x}" cy="${y-2}" r="2" fill="#c8506a"/>`).join('')),
+ bun:()=>plate('<path d="M46 70q0-32 34-32q34 0 34 32z" fill="#e8b860" stroke="#a7742a" stroke-width="2.5"/><path d="M54 56l10 6M66 48l8 10M80 44v12M94 48l-8 10M106 56l-10 6" stroke="#f6dc94" stroke-width="3"/><path d="M60 70q20 6 40 0" stroke="#f2a516" stroke-width="5" fill="none"/>'),
+ skewer:()=>`${sh}`+[30,55,80].map((y,i)=>`<line x1="24" y1="${y+10}" x2="136" y2="${y-2}" stroke="#c9a46a" stroke-width="3"/>`+[46,66,86,106].map(x=>`<rect x="${x-8}" y="${y-6+((x-46)/60)*-8}" width="16" height="14" rx="4" fill="${['#8a4a1c','#b05a24','#6a8a2a'][i]}" stroke="#0003"/>`).join('')).join(''),
+ coffee:()=>`${sh}<path d="M56 18h48l-6 70h-36z" fill="#fff" stroke="${RIM}" stroke-width="2"/><path d="M57.5 36h45l-2.5 30h-40z" fill="#8a5a3a"/><path d="M60 66h40l-2 20h-36z" fill="#f4ecdf"/><rect x="64" y="26" width="10" height="9" fill="#eef6fb" opacity=".8"/><rect x="82" y="42" width="10" height="9" fill="#d7c2ad" opacity=".7"/>`,
+ drink:()=>`${sh}<path d="M58 22h44l-6 66h-32z" fill="#fff" stroke="${RIM}" stroke-width="2"/><path d="M60 60h40l-3 26h-34z" fill="#9cc46a"/><path d="M59 32h42l-2 28h-38z" fill="#f6f1e2"/><line x1="86" y1="8" x2="80" y2="70" stroke="#e2483d" stroke-width="4"/>`
+};
+window.__ill=(el,ic)=>{const w=document.createElement('div');w.innerHTML=`<svg viewBox="0 0 160 100" aria-hidden="true">${(IC[ic]||IC.dry)()}</svg>`;el.replaceWith(w.firstChild)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 写真は img/p{id}.jpg。ファイルがなければイラストに切り替わる
+const pic=d=>`<img src="img/p${d.id}.jpg" alt="${esc(d.name)}の${esc(d.dish)}" loading="lazy" width="640" height="400" onerror="__ill(this,'${d.ic}')">`;
+const AREAS=['嘉義市東區','嘉義市西區','新港鄉','不明'];
+const st={area:'all',g:'all',src:'all',tier:'all',q:'',sel:null};
+try{const v=JSON.parse(localStorage.getItem('chiayif')||'null');if(v)Object.assign(st,v,{sel:null,q:''})}catch(e){}
+const save=()=>{try{localStorage.setItem('chiayif',JSON.stringify({area:st.area,g:st.g,src:st.src,tier:st.tier}))}catch(e){}};
+const vis=d=>(st.area==='all'||d.area===st.area)&&(st.g==='all'||d.g===st.g)&&(st.src==='all'||d.src===st.src)&&(st.tier==='all'||d.tier==st.tier)&&(!st.q||(d.name+d.dish+d.note+d.price+G[d.g].n).toLowerCase().includes(st.q.toLowerCase()));
+document.getElementById('stats').innerHTML=`<span><b>${D.length}</b>店</span><span><b>${D.filter(d=>d.g==='turkey').length}</b>七面鳥ご飯の店</span><span><b>${new Set(D.filter(d=>d.area!=='不明').map(d=>d.area)).size}</b>エリア</span>`;
+const row=(lab,key,opts)=>`<div class="frow" role="group" aria-label="${lab}"><span>${lab}</span>${opts.map(([v,t,c])=>`<button class="chip" data-k="${key}" data-v="${v}" aria-pressed="${st[key]==v}">${c?`<i style="background:${c}"></i>`:''}${esc(t)}</button>`).join('')}</div>`;
+const fil=document.getElementById('filters');
+const drawF=()=>{fil.innerHTML=row('エリア','area',[['all','すべて'],...AREAS.filter(a=>D.some(d=>d.area===a)).map(a=>[a,a])])+row('ジャンル','g',[['all','すべて'],...Object.entries(G).map(([k,o])=>[k,o.n,o.c])])+row('価格','tier',[['all','すべて'],['1','$ 〜200元'],['2','$$ 200〜600元']])+row('出典','src',[['all','すべて'],...Object.entries(S)])};
+fil.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st[b.dataset.k]=b.dataset.v;save();drawF();render()});
+// map
+const svg=document.getElementById('map'),box=document.getElementById('mapbox'),tip=document.getElementById('tip');
+const inB=d=>d.lat&&d.area!=='新港鄉';
+const C=D.filter(inB),B={w:Math.min(...C.map(d=>d.lng))-.003,e:Math.max(...C.map(d=>d.lng))+.003,s:Math.min(...C.map(d=>d.lat))-.003,n:Math.max(...C.map(d=>d.lat))+.003};
+const LBL=[['嘉義駅',23.4791,120.4405],['中央噴水池',23.4803,120.4493],['東市場',23.4800,120.4555],['嘉義公園',23.4835,120.4700],['北門駅',23.4880,120.4550],['文化路',23.4855,120.4478],['垂楊路',23.4722,120.4500]];
+let drawM=()=>{};
+if(MYMAP){
+ box.innerHTML=`<iframe src="https://www.google.com/maps/d/embed?mid=${MYMAP}" title="嘉義グルメ地図(Googleマイマップ)" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+ const a=document.getElementById('allmap');a.href='https://www.google.com/maps/d/viewer?mid='+MYMAP;a.hidden=false;
+}else{
+ drawM=()=>{const W=box.clientWidth,H=box.clientHeight,cf=0.917;
+  const k=Math.min(W/((B.e-B.w)*cf),H/(B.n-B.s)),ox=(W-(B.e-B.w)*cf*k)/2,oy=(H-(B.n-B.s)*k)/2;
+  const P=(la,lo)=>[ox+(lo-B.w)*cf*k,oy+(B.n-la)*k];
+  const small=W<520;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=`<rect width="${W}" height="${H}" fill="var(--land)"/>
+  ${LBL.map(([t,la,lo])=>{const[x,y]=P(la,lo);return `<text x="${x}" y="${y}" font-size="${small?11:13}" font-weight="700" fill="var(--mut)" text-anchor="middle" opacity=".75">${t}</text>`}).join('')}
+  ${D.filter(inB).map(d=>{const[x,y]=P(d.lat,d.lng);return `<circle class="dot${vis(d)?'':' off'}${st.sel===d.id?' on':''}" data-id="${d.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${st.sel===d.id?9:small?4.5:6}" fill="${G[d.g].c}" stroke="var(--bg)" stroke-width="1.5"><title>${esc(d.name)}</title></circle>`}).join('')}`;
+ };
+ new ResizeObserver(()=>drawM()).observe(box);
+ svg.addEventListener('mousemove',e=>{const c=e.target.closest('.dot');if(!c){tip.style.display='none';return}const d=D[+c.dataset.id],r=box.getBoundingClientRect();tip.textContent=`${d.name}・${d.dish}`;tip.style.display='block';const x=e.clientX-r.left+12,y=e.clientY-r.top+12;tip.style.left=Math.max(4,Math.min(x,r.width-tip.offsetWidth-8))+'px';tip.style.top=Math.min(y,r.height-40)+'px'});
+ svg.addEventListener('mouseleave',()=>tip.style.display='none');
+ svg.addEventListener('click',e=>{const c=e.target.closest('.dot');if(!c)return;select(+c.dataset.id,true)});
+}
+// list
+const grid=document.getElementById('grid'),cnt=document.getElementById('count');
+const gm=d=>d.pid?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.name.replace(/\(.*\)/,''))}&query_place_id=${d.pid}`:'';
+const render=()=>{const v=D.filter(vis);cnt.textContent=`お店一覧(${v.length}店)`;
+ grid.innerHTML=v.length?v.map(d=>`<article class="card${st.sel===d.id?' on':''}" tabindex="0" data-id="${d.id}" id="c${d.id}">
+ <figure class="pic" style="--t:${G[d.g].c}">${pic(d)}<figcaption>定番：${esc(d.dish)}</figcaption></figure>
+ <h3>${esc(d.name)}</h3>
+ <div class="tags"><span class="tag g" style="background:${G[d.g].c}">${G[d.g].n}</span><span class="tag">${esc(d.area)}</span><span class="price">${esc(d.price)}</span></div>
+ <p class="hr"><span aria-hidden="true">◷</span> ${esc(d.hr)}</p>
+ ${d.note?`<p class="note">${esc(d.note)}</p>`:''}
+ <span class="src">${S[d.src]}</span>${d.unc?'<span class="warn">店名要確認</span>':''}
+ ${d.pid?`<a href="${gm(d)}" target="_blank" rel="noopener">Googleマップで開く</a>`:''}</article>`).join(''):'<p class="empty">条件に合う店がありません。絞り込みを「すべて」に戻してください。</p>';
+ drawM()};
+const select=(id,scroll)=>{st.sel=st.sel===id?null:id;render();if(scroll&&st.sel!==null){const el=document.getElementById('c'+id);el&&el.scrollIntoView({behavior:'smooth',block:'center'})}};
+grid.addEventListener('click',e=>{if(e.target.closest('a'))return;const c=e.target.closest('.card');if(c)select(+c.dataset.id,false)});
+grid.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const c=e.target.closest('.card');if(c&&e.target===c){e.preventDefault();select(+c.dataset.id,false)}});
+document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value.trim();render()});
+drawF();render();
+}
+</script>
+</body>
+</html>
